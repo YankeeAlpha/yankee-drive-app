@@ -3,7 +3,7 @@
 Yankee Drive - Kompletný denný report & automatický plánovač (20:00 Europe/Bratislava)
 Kontroluje:
 1. Zoho Mail (servis@yankeedrive.sk) - neprečítané správy
-2. Welcomio (www.yankeedrive.sk) - online rezervácie, otvorené objednávky e-shopu, stav webu a služieb
+2. Web www.yankeedrive.sk - dostupnosť stránky (Welcomio sa od decembra 2026 nepoužíva)
 3. Meta (Facebook Yankee Drive & Instagram @yankee_drive) - sledovatelia, príspevky
 4. Google Moja Firma (Yankee Drive Autodetailing) - stav profilu a aktívnych služieb
 
@@ -22,10 +22,22 @@ import subprocess
 import sys
 import time
 from zoneinfo import ZoneInfo
+import urllib.request
 
 TOOLS_DIR = Path(__file__).resolve().parent
 SK_TZ = ZoneInfo("Europe/Bratislava")
 REPORT_EMAIL = "servis@yankeedrive.sk"
+WEB_URL = "https://www.yankeedrive.sk/"
+
+
+def check_web(url=WEB_URL):
+    """Overí, či web odpovedá (HTTP 200). Nič na webe nemení."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "YankeeDrive-DailyReport/1.0"})
+        with urllib.request.urlopen(req, timeout=20) as res:
+            return {"ok": res.status == 200, "status": res.status}
+    except Exception as e:
+        return {"ok": False, "status": getattr(e, "code", None) or type(e).__name__}
 
 
 def run_json(script, *args):
@@ -40,9 +52,7 @@ def run_json(script, *args):
 def collect_report():
     now_sk = datetime.now(SK_TZ)
     unread_emails = run_json("zoho_mail.py", "list", "--unread", "--limit", "10")
-    welcomio_sum = run_json("welcomio_admin.py", "summary")
-    welcomio_res = run_json("welcomio_admin.py", "reservations")
-    welcomio_ord = run_json("welcomio_admin.py", "orders")
+    web = check_web()
     meta_stat = run_json("meta_manager.py", "status")
     fb_posts = run_json("meta_manager.py", "fb-posts", "--limit", "3")
     ig_media = run_json("meta_manager.py", "ig-media", "--limit", "3")
@@ -52,9 +62,7 @@ def collect_report():
     return {
         "generated_at": now_sk.strftime("%d.%m.%Y %H:%M"),
         "zoho_mail_unread": unread_emails if isinstance(unread_emails, list) else [],
-        "welcomio_summary": welcomio_sum,
-        "welcomio_reservations": welcomio_res,
-        "welcomio_orders": welcomio_ord,
+        "web": web,
         "meta_status": meta_stat,
         "fb_posts": fb_posts.get("data", []) if isinstance(fb_posts, dict) else [],
         "ig_media": ig_media.get("data", []) if isinstance(ig_media, dict) else [],
@@ -71,7 +79,7 @@ def collect_report():
 def build_html_email(report):
     dt = report["generated_at"]
     emails = report["zoho_mail_unread"]
-    w = report["welcomio_summary"]
+    web = report["web"]
     m = report["meta_status"]
     g = report["google_business"]
 
@@ -92,12 +100,10 @@ def build_html_email(report):
   <p style="color: #4b5563; margin-top: 0;">Dátum a čas generovania: <strong>{dt}</strong></p>
   <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 16px 0;" />
 
-  <h3>1. 🌐 Web, Rezervácie & E-shop (www.yankeedrive.sk – Welcomio)</h3>
+  <h3>1. 🌐 Web (www.yankeedrive.sk)</h3>
   <ul>
-    <li><strong>Stav webu:</strong> {"Publikovaný a aktívny ✅" if w.get("is_published") else "Neaktívny"}</li>
-    <li><strong>Nové / otvorené objednávky v e-shope:</strong> {w.get("open_eshop_orders", 0)}</li>
-    <li><strong>Evidované online rezervácie:</strong> {w.get("reservations_count", 0)}</li>
-    <li><strong>Aktívne rezervačné služby:</strong> {w.get("booking_services_count", 16)} položiek (zjednotený cenník: Refresh od 45 €, Štandard od 80 €, Exclusive od 200 €)</li>
+    <li><strong>Stav webu:</strong> {"Dostupný ✅" if web.get("ok") else f"Neodpovedá ⚠️ ({escape(str(web.get('status')))})"}</li>
+    <li><strong>Rezervácie:</strong> <a href="https://www.yankeedrive.sk/rezervacia">yankeedrive.sk/rezervacia</a> (nové rezervácie, storná a presuny schvaľuješ v Lili)</li>
     <li><strong>Sekcia Poradňa:</strong> Prepojená na 24/7 AI Zákaznícku Podporu (<a href="https://yankeealpha.github.io/yankee-drive-app/poradna.html">Otvoriť AI Poradňu</a>)</li>
   </ul>
 
