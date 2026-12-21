@@ -1,4 +1,4 @@
-name: Yankee Drive – Denný Report & Synchronizácia Zákazníkov (20:00 SK)
+name: Yankee Drive – Denný Report (20:00 SK)
 
 on:
   schedule:
@@ -46,7 +46,7 @@ jobs:
           path: .report_sent
           key: report-sent-${{ steps.day.outputs.date }}
 
-      - name: Synchronize Customers CSV & Send Daily Report at 20:00 Europe/Bratislava
+      - name: Send Daily Report at 20:00 Europe/Bratislava
         env:
           EVENT_NAME: ${{ github.event_name }}
           ZOHO_EMAIL: ${{ secrets.ZOHO_EMAIL }}
@@ -55,8 +55,6 @@ jobs:
           ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
           ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
           ZOHO_REGION: ${{ secrets.ZOHO_REGION }}
-          WELCOMIO_EMAIL: ${{ secrets.WELCOMIO_EMAIL }}
-          WELCOMIO_PASSWORD: ${{ secrets.WELCOMIO_PASSWORD }}
           META_APP_ID: ${{ secrets.META_APP_ID }}
           META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
           META_PAGE_NAME: ${{ secrets.META_PAGE_NAME }}
@@ -92,15 +90,10 @@ jobs:
                   print("Čakám na 20:00 Europe/Bratislava.")
                   sys.exit(0)
 
-          print("Spúšťam dennú synchronizáciu a odoslanie reportu...")
+          print("Spúšťam odoslanie denného reportu...")
 
-          # 1. Synchronizácia zákazníkov a objednávok z Welcomio do Firestore.
-          #    CSV/JSON s osobnými údajmi idú len do dočasného priečinka na runneri
-          #    (mimo repa) a po skončení behu zaniknú. Obsluha si ich stiahne
-          #    v internej aplikácii po prihlásení.
-          subprocess.run(["python3", "tools/export_customers.py", "--output-dir", "/tmp/yd-exports"])
-
-          # 2. Odoslanie denného reportu na servis@yankeedrive.sk
+          # Welcomio sa od decembra 2026 nepoužíva, synchronizácia zákazníkov z neho je vypnutá.
+          # Odoslanie denného reportu na servis@yankeedrive.sk
           res = subprocess.run(["python3", "tools/yankee_briefing.py", "--send-email", "--to", "servis@yankeedrive.sk"])
           if res.returncode == 0:
               marker_file.write_text(f"Sent at {now_sk.isoformat()}", encoding="utf-8")
